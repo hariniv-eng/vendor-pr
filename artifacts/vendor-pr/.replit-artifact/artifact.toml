@@ -1,0 +1,27 @@
+kind = "web"
+previewPath = "/"
+title = "Vendor Purchase Requisition (PR)"
+description = "Vendor Purchase Requisition (PR) web app with offline RapidOCR document extraction (PAN, Aadhaar, bank passbook, invoice), live validation rules, and Supabase persistence."
+version = "1.0.0"
+id = "artifacts/vendor-pr"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 8000
+
+[services.development]
+run = "cd ../.. && uvicorn backend.main:app --host 0.0.0.0 --port 8000"
+
+[services.production]
+
+[services.production.run]
+args = ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+[services.production.health.startup]
+path = "/api/form"
+
+[services.env]
+PORT = "8000"
+BASE_PATH = "/"

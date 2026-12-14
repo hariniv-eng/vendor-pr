@@ -1,0 +1,14 @@
+fastapi==0.167.0
+uvicorn[standard]==0.56.0
+python-multipart==0.0.34
+python-dotenv==1.2.4
+supabase==2.34.1
+# Offline OCR (no external API): RapidOCR ships its ONNX models inside the package
+rapidocr==3.10.1
+onnxruntime==1.32.0
+pymupdf==2.2
+pillow==13.0.0
+numpy==2.5.5
+# tests
+pytest
+httpx

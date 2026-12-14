@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vendor Purchase Requisition</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <header class="bg-white border-b border-slate-200">
+    <div class="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-semibold">Vendor Purchase Requisition</h1>
+        <p class="text-sm text-slate-500">Upload the documents — the form fills itself. Check anything marked amber.</p>
+      </div>
+      <div class="flex gap-3 text-xs">
+        <span class="flex items-center gap-1"><span class="legend legend-red"></span>Missing / invalid</span>
+        <span class="flex items-center gap-1"><span class="legend legend-amber"></span>Please confirm</span>
+        <span class="flex items-center gap-1"><span class="legend legend-preset"></span>Fixed (editable)</span>
+        <span class="flex items-center gap-1"><span class="legend legend-edited"></span>Fixed, changed</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-6 py-6 space-y-6">
+    <div id="banner" class="hidden rounded-lg border px-4 py-3 text-sm"></div>
+
+    <!-- Step 1: uploads -->
+    <section class="bg-white rounded-xl border border-slate-200 p-5">
+      <h2 class="text-lg font-semibold mb-1">1. Upload documents</h2>
+      <p class="text-sm text-slate-500 mb-4">PDF, JPG or PNG. Read on this server — no outside service. For Aadhaar, upload just the front page (it has name, DOB and address). Only the last 4 digits of the Aadhaar number are kept, and the Aadhaar file is never stored.</p>
+      <div id="uploads" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </section>
+
+    <!-- Step 2: form -->
+    <form id="pr-form" novalidate class="space-y-6">
+      <div id="sections" class="space-y-6"></div>
+
+      <div class="sticky bottom-0 bg-white/95 backdrop-blur border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+        <p id="summary" class="text-sm"></p>
+        <button id="submit-btn" type="submit" disabled
+          class="px-5 py-2.5 rounded-lg font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed">
+          Submit PR
+        </button>
+      </div>
+    </form>
+
+    <div id="success" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-6 text-emerald-900"></div>
+  </main>
+
+  <script src="/js/validators.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
