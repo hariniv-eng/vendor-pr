@@ -48,8 +48,8 @@ ones to `samples/`.
 | Amber box on OCR values below `ocr.confidence_threshold` until confirmed or edited | same |
 | PAN, IFSC, PIN, email, phone, GSTIN (with check digit) validation | `backend/validators.py`, `frontend/js/validators.js` |
 | Partner Type from the invoice: a company name in the seller's part (above "Bill To") → Company, otherwise Individual (amber, confirm). Our own names in `invoice.company_names` are skipped | `backend/ocr/parsers.py` |
-| GST Vendor Type from the invoice: GST number present → Registered (number required), none → Unregistered (number not needed) | `backend/service.py`, `frontend/js/app.js` |
-| GST rate / amount required only if any GST value is present | |
+| GST Vendor Type from Partner Type: Company → Registered, Individual → Unregistered (`gst_vendor_type.*` settings). Registered → GST number, rate and amount required; Unregistered → none of them needed | `backend/service.py`, `frontend/js/app.js` |
+| PR Type from the uploaded document: online-store order → E-commerce, "Quotation / Proforma / Estimate" heading → Quotation, "Invoice / Bill" → Invoice. Payment Terms follow it (`payment_terms.<PR Type>` settings): Invoice → after delivery, Quotation → advance | `backend/ocr/parsers.py`, `backend/service.py` |
 | Vendor Invoice Received Date = invoice date; Budget Period = month of the invoice date; Included in Budget = `Yes` (`pr.included_in_budget`). All editable | |
 | Name from PAN, compared with the Aadhaar name (mismatch → amber) | |
 | Aadhaar: a full 12-digit number is masked the moment it is read; only the last 4 digits are kept; Aadhaar files are never stored. Set `aadhaar.require_masked` = `true` to reject unmasked copies instead | `backend/ocr/parsers.py` |

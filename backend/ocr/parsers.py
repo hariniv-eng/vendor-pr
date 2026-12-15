@@ -507,6 +507,29 @@ def partner_type_from_invoice(rows: list[Row], our_names: set | None = None):
     return _field("Individual", 0.7, "No company name found on the invoice — please confirm")
 
 
+# What kind of document was uploaded -> PR Type.
+_ECOMMERCE = re.compile(r"\b(amazon|flipkart|meesho|myntra|ajio|nykaa|jiomart|snapdeal|tata\s*cliq|"
+                        r"sold\s*by|order\s*(id|no|number|#)|ordered\s*through)\b", re.I)
+_QUOTATION = re.compile(r"\b(quotation|quote|proforma|pro[\s-]*forma|estimate)\b", re.I)
+_INVOICE = re.compile(r"\b(invoice|bill\s*of\s*supply|bill)\b", re.I)
+
+
+def pr_type_from_document(rows: list[Row]):
+    """E-commerce if it is an online-store order invoice, Quotation if the heading says
+    quotation / proforma / estimate, Invoice if it says invoice / bill. None if unclear."""
+    head = rows[:8]  # the title is at the top; "as per our quotation" further down must not count
+    for r in rows:
+        if _ECOMMERCE.search(r.text):
+            return _field("E-commerce", r.score * 0.9, f'Online order: "{r.text.strip()[:60]}"')
+    for r in head:
+        if _QUOTATION.search(r.text):
+            return _field("Quotation", r.score * 0.95, f'Document says: "{r.text.strip()[:60]}"')
+    for r in rows:
+        if _INVOICE.search(r.text):
+            return _field("Invoice", r.score * 0.95)
+    return None
+
+
 def parse_invoice(rows: list[Row], vendor_pan: str | None = None, company_gstins: set | None = None,
                   our_names: set | None = None) -> dict:
     fields = {}
@@ -514,8 +537,11 @@ def parse_invoice(rows: list[Row], vendor_pan: str | None = None, company_gstins
     pt = partner_type_from_invoice(rows, our_names)
     if pt:
         fields["partner_type"] = pt
+    kind = pr_type_from_document(rows)
+    if kind:
+        fields["pr_type"] = kind
 
-    inv, isc = find_label(rows, r"\b(invoice|inv|bill)\.?\s*(no|number|num|#)\b\.?\s*[:#]?",
+    inv, isc = find_label(rows, r"\b(invoice|inv|bill|quotation|quote)\.?\s*(no|number|num|#)\b\.?\s*[:#]?",
                           r"([A-Za-z0-9][A-Za-z0-9/\-_.]*\d[A-Za-z0-9/\-_.]*)")
     if inv:
         fields["invoice_number"] = _field(inv.strip("."), isc)

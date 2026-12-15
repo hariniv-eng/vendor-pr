@@ -52,17 +52,18 @@ FIELDS = [
     {"key": "pr_vendor_contact", "section": "pr", "group": "General", "label": "Contact", "required": True, "source": "copy", "copy_from": "contact"},
 
     # PR Details
-    {"key": "pr_type", "section": "pr", "group": "PR Details", "label": "PR Type", "required": True, "source": "typed",
-     "type": "select", "options": ["Invoice", "Quotation", "E-commerce"]},
+    {"key": "pr_type", "section": "pr", "group": "PR Details", "label": "PR Type", "required": True, "source": "ocr:invoice",
+     "type": "select", "options": ["Invoice", "Quotation", "E-commerce"],
+     "hint": "Read from the uploaded document: invoice, quotation / proforma, or an online-store order"},
     {"key": "budget_line_no", "section": "pr", "group": "PR Details", "label": "Budget Line No.", "required": False, "source": "typed",
      "hint": "Source still to be defined"},
     {"key": "pr_preferred_bank_account", "section": "pr", "group": "PR Details", "label": "Preferred Bank Account", "required": True,
      "source": "copy", "copy_from": "preferred_bank_account", "hint": "Carried over from the vendor card"},
     {"key": "purchase_request_amount", "section": "pr", "group": "PR Details", "label": "Purchase Request Amount", "required": True,
      "source": "copy", "copy_from": "amount", "validator": "amount", "hint": "Follows the PO line Amount"},
-    {"key": "payment_terms", "section": "pr", "group": "PR Details", "label": "Payment Terms", "required": True, "source": "typed",
+    {"key": "payment_terms", "section": "pr", "group": "PR Details", "label": "Payment Terms", "required": True, "source": "derived",
      "type": "select", "options": ["100% payment after service / goods delivered", "100% advance payment", "Others"],
-     "hint": "After delivery: e.g. a session already taken · Advance: e.g. a software subscription"},
+     "hint": "From PR Type: Invoice → after delivery, Quotation → advance. Change it if needed"},
     {"key": "start_date", "section": "pr", "group": "PR Details", "label": "Start Date", "required": True, "source": "typed",
      "validator": "date", "type": "date"},
     {"key": "end_date", "section": "pr", "group": "PR Details", "label": "End Date", "required": True, "source": "typed",
@@ -130,7 +131,7 @@ FIELDS = [
     {"key": "invoice_date", "section": "pr", "group": "Tax Information", "label": "Invoice date", "required": True, "source": "ocr:invoice",
      "validator": "date", "type": "date"},
     {"key": "gst_number", "section": "pr", "group": "Tax Information", "label": "GST number", "required": "gst", "source": "ocr:invoice",
-     "hint": "Required for a Registered vendor; leave blank for an Unregistered one",
+     "hint": "Required for a Registered vendor (Company); not needed for an Unregistered one (Individual)",
      "validator": "gstin", "upper": True, "maxlength": 15},
     {"key": "gst_rate", "section": "pr", "group": "Tax Information", "label": "GST rate (%)", "required": "gst", "source": "ocr:invoice",
      "validator": "gst_rate"},
@@ -138,7 +139,7 @@ FIELDS = [
      "validator": "amount"},
     {"key": "gst_vendor_type", "section": "pr", "group": "Tax Information", "label": "GST Vendor Type", "required": True,
      "source": "derived", "type": "select", "options": ["Registered", "Unregistered"],
-     "hint": "From the invoice: GST number present → Registered, none → Unregistered"},
+     "hint": "From Partner Type: Company → Registered, Individual → Unregistered"},
 ]
 
 SECTIONS = [
@@ -151,7 +152,7 @@ UPLOADS = [
     {"key": "pan", "label": "PAN card", "stored": True},
     {"key": "aadhaar", "label": "Aadhaar — front page (name, DOB, address)", "stored": False},
     {"key": "passbook", "label": "Bank passbook — front page", "stored": True},
-    {"key": "invoice", "label": "Vendor invoice", "stored": True},
+    {"key": "invoice", "label": "Vendor invoice / quotation / order", "stored": True},
 ]
 
 GST_KEYS = ("gst_number", "gst_rate", "gst_amount")
