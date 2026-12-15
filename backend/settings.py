@@ -1,4 +1,4 @@
-"""Settings = defaults file (backend/settings_defaults.json) overridden by the Supabase
+"""Settings = defaults file (backend/settings_defaults.json) overridden by the database
 'settings' table. Values are never written in code."""
 import json
 import logging

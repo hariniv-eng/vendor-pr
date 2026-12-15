@@ -2,7 +2,8 @@ fastapi==0.167.0
 uvicorn[standard]==0.56.0
 python-multipart==0.0.34
 python-dotenv==1.2.4
-supabase==2.34.1
+psycopg[binary]==3.3.10
+replit-object-storage
 # Offline OCR (no external API): RapidOCR ships its ONNX models inside the package
 rapidocr==3.10.1
 onnxruntime==1.32.0

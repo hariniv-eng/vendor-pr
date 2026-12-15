@@ -1,7 +1,7 @@
 kind = "web"
 previewPath = "/"
 title = "Vendor Purchase Requisition (PR)"
-description = "Vendor Purchase Requisition (PR) web app with offline RapidOCR document extraction (PAN, Aadhaar, bank passbook, invoice), live validation rules, and Supabase persistence."
+description = "Vendor Purchase Requisition (PR) web app with offline RapidOCR document extraction (PAN, Aadhaar, bank passbook, invoice), live validation rules, and PostgreSQL + Replit App Storage persistence."
 version = "1.0.0"
 id = "artifacts/vendor-pr"
 router = "path"

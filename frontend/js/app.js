@@ -31,7 +31,7 @@
       S.settingsOk = true;
       S.threshold = parseFloat(S.settings["ocr.confidence_threshold"] || "0.85");
       if (S.settings._source === "defaults")
-        banner("Database not connected — fixed fields use their default values. Saving (Submit) will work once Supabase is set up.", "amber");
+        banner("Database not connected — fixed fields use their default values. Saving (Submit) will work once the database is set up.", "amber");
     } else {
       banner("Could not load settings. Fixed values cannot be filled.", "red");
     }

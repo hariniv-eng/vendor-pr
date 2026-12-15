@@ -60,3 +60,7 @@ __pycache__/
 # Replit
 .cache/
 .local/
+
+# App data (uploaded documents when running locally, IFSC file)
+data/uploads/
+data/*.csv

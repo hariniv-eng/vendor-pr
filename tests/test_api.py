@@ -1,4 +1,4 @@
-"""API tests: real OCR on generated made-up documents; Supabase replaced by a fake."""
+"""API tests: real OCR on generated made-up documents; the database replaced by a fake."""
 import io
 import json
 

@@ -23,4 +23,3 @@ timeoutMs = 20000
 
 [userenv.shared]
 MAX_UPLOAD_MB = "10"
-SUPABASE_BUCKET = "pr-documents"
