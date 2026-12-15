@@ -47,8 +47,10 @@ ones to `samples/`.
 | Red box on missing/invalid required fields; Submit blocked | `frontend/js/app.js`, re-checked in `backend/service.py` |
 | Amber box on OCR values below `ocr.confidence_threshold` until confirmed or edited | same |
 | PAN, IFSC, PIN, email, phone, GSTIN (with check digit) validation | `backend/validators.py`, `frontend/js/validators.js` |
-| Partner Type from PAN 4th letter (`partner_type.P` / `partner_type.C` settings); other letters → choose manually | |
-| GST number / rate / amount required only if any one is present | |
+| Partner Type from the invoice: a company name in the seller's part (above "Bill To") → Company, otherwise Individual (amber, confirm). Our own names in `invoice.company_names` are skipped | `backend/ocr/parsers.py` |
+| GST Vendor Type from the invoice: GST number present → Registered (number required), none → Unregistered (number not needed) | `backend/service.py`, `frontend/js/app.js` |
+| GST rate / amount required only if any GST value is present | |
+| Vendor Invoice Received Date = invoice date; Budget Period = month of the invoice date; Included in Budget = `Yes` (`pr.included_in_budget`). All editable | |
 | Name from PAN, compared with the Aadhaar name (mismatch → amber) | |
 | Aadhaar: a full 12-digit number is masked the moment it is read; only the last 4 digits are kept; Aadhaar files are never stored. Set `aadhaar.require_masked` = `true` to reject unmasked copies instead | `backend/ocr/parsers.py` |
 | Bank address: read from the passbook header (bank name from IFSC prefix + branch + branch address) | `backend/ocr/parsers.py` |

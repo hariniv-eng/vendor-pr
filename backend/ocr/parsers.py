@@ -474,9 +474,46 @@ def find_gstins(rows: list[Row]):
     return found
 
 
-def parse_invoice(rows: list[Row], vendor_pan: str | None = None, company_gstins: set | None = None) -> dict:
+# Words that mark a business name rather than a person's name.
+_COMPANY_WORDS = re.compile(
+    r"\b(PVT|PRIVATE|LTD|LIMITED|LLP|INC|CORP|CORPORATION|COMPANY|CO\.|ENTERPRISES?|SOLUTIONS|TECHNOLOGIES|"
+    r"TECHNOLOGY|INFOTECH|SOFTWARE|SYSTEMS|SERVICES|CONSULTANCY|CONSULTANTS|CONSULTING|AGENCY|AGENCIES|"
+    r"TRADERS|TRADING|INDUSTRIES|LABS|STUDIOS?|ACADEMY|INSTITUTE|FOUNDATION|TRUST|SOCIETY|ASSOCIATES|"
+    r"GROUP|VENTURES|MEDIA|NETWORKS|INTERNATIONAL|GLOBAL|M/S)(?![A-Za-z])", re.I)
+# Where the buyer's (our) part of the invoice starts; the seller is above it.
+_BUYER_LABEL = re.compile(r"\b(bill(ed)?\s*to|ship(ped)?\s*to|buyer|customer|invoice\s*to|recipient|"
+                          r"consignee|details\s*of\s*receiver)\b", re.I)
+_TABLE_START = re.compile(r"\b(description|particulars|s\.?\s*no|sl\.?\s*no|item|qty|quantity|hsn|sac)\b", re.I)
+
+
+def partner_type_from_invoice(rows: list[Row], our_names: set | None = None):
+    """Company if the seller's part of the invoice shows a business name, else Individual.
+
+    Returns a _field(...) or None for an empty invoice. Only the seller's part is read
+    (above 'Bill To' / the item table), and lines with our own company names are skipped."""
+    if not rows:
+        return None
+    our = [n.lower() for n in (our_names or set()) if n]
+    end = next((i for i, r in enumerate(rows) if _BUYER_LABEL.search(r.text) or _TABLE_START.search(r.text)),
+               min(len(rows), 8))
+    for r in rows[:max(end, 1)]:
+        low = r.text.lower()
+        if any(n in low for n in our):
+            continue
+        m = _COMPANY_WORDS.search(r.text)
+        if m:
+            return _field("Company", r.score * 0.95, f'Company name on the invoice: "{r.text.strip()[:60]}"')
+    # no business name found: a person. Lower confidence so the user confirms it.
+    return _field("Individual", 0.7, "No company name found on the invoice — please confirm")
+
+
+def parse_invoice(rows: list[Row], vendor_pan: str | None = None, company_gstins: set | None = None,
+                  our_names: set | None = None) -> dict:
     fields = {}
     company_gstins = company_gstins or set()
+    pt = partner_type_from_invoice(rows, our_names)
+    if pt:
+        fields["partner_type"] = pt
 
     inv, isc = find_label(rows, r"\b(invoice|inv|bill)\.?\s*(no|number|num|#)\b\.?\s*[:#]?",
                           r"([A-Za-z0-9][A-Za-z0-9/\-_.]*\d[A-Za-z0-9/\-_.]*)")

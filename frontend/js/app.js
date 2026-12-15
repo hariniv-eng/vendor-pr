@@ -169,8 +169,8 @@
   // ------------------------------------------------------------------ form
   // Fields the app fills automatically (derived / copied). All of them can be overwritten.
   // Order matters: later rules read the final value of earlier ones.
+  // Partner Type is not here: the invoice reader sets it (Company / Individual) and the user can change it.
   const AUTO_RULES = {
-    partner_type: (v) => partnerFromPan() || "",
     preferred_bank_account: (v) => v.bank_code || v.bank_account_no || "",
     account_holder_email: (v) => v.email || "",
     pr_vendor_name: (v) => v.vendor_name || "",
@@ -179,8 +179,18 @@
     pr_preferred_bank_account: (v) => v.preferred_bank_account || "",
     purchase_request_amount: (v) => v.amount || "",
     line_amount_excl_vat: (v) => v.amount || "",
-    gst_vendor_type: (v) => S.settings[`gst_vendor_type.${v.partner_type}`] || "",
+    // from the invoice: a GST number means Registered, none means Unregistered (blank until the invoice is read)
+    gst_vendor_type: (v) => (v.gst_number || "").trim() ? "Registered"
+      : (v.invoice_number || v.invoice_date || v.amount) ? "Unregistered" : "",
+    invoice_received_date: (v) => v.invoice_date || "",
+    budget_period: (v) => monthOf(v.invoice_date),
   };
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+                  "October", "November", "December"];
+  function monthOf(iso) {
+    const m = /^\d{4}-(\d{2})-\d{2}$/.exec(iso || "");
+    return m ? MONTHS[parseInt(m[1], 10) - 1] || "" : "";
+  }
   const AUTO_KEYS = Object.keys(AUTO_RULES);
   const NUMBER_KEYS = ["amount", "gst_amount", "gst_rate", "purchase_request_amount", "line_amount_excl_vat", "quantity"];
   const isAuto = (k) => AUTO_KEYS.includes(k);
@@ -299,18 +309,12 @@
   }
 
   // ------------------------------------------------------------------ derived values & state
-  function partnerFromPan() {
-    const pan = S.values.pan || "";
-    return V.rules.pan[0](pan) ? S.settings[`partner_type.${pan[3]}`] || null : null;
-  }
-
   function gstCharged() {
     return ["gst_number", "gst_rate", "gst_amount"].some((k) => (S.values[k] || "").trim());
   }
 
   function recompute() {
     const v = S.values;
-    const pt = partnerFromPan();
     S.auto = {};
     for (const k of AUTO_KEYS) {
       S.auto[k] = AUTO_RULES[k](v);
@@ -318,9 +322,6 @@
       v[k] = S.auto[k];
       S.meta[k] = { source: "auto" };
     }
-    if (!userOwns("partner_type"))
-      S.meta.partner_type.note = pt ? `From PAN 4th letter "${v.pan[3]}"`
-        : V.rules.pan[0](v.pan || "") ? `PAN 4th letter "${v.pan[3]}" — choose manually` : undefined;
     syncInputs();
     paint();
   }
@@ -336,7 +337,8 @@
 
   function statusOf(f) {
     const val = (S.values[f.key] ?? "").toString().trim();
-    const required = f.required === true || (f.required === "gst" && gstCharged());
+    const registeredNeedsGstin = f.key === "gst_number" && S.values.gst_vendor_type === "Registered";
+    const required = f.required === true || (f.required === "gst" && gstCharged()) || registeredNeedsGstin;
     if (f.source === "preset") {
       const def = S.settings[f.preset] ?? "";
       if (!val) return ["red", def ? `Required — default is "${def}"` : "Required"];
@@ -344,7 +346,7 @@
       return ["ok", ""];
     }
     if (S.serverErrors[f.key]) return ["red", S.serverErrors[f.key]];
-    if (required && !val) return ["red", "Required"];
+    if (required && !val) return ["red", registeredNeedsGstin && !gstCharged() ? "Required for a Registered vendor" : "Required"];
     if (val && f.validator) {
       const [ok, msg] = V.rules[f.validator];
       if (!ok(val)) return ["red", msg];

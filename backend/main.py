@@ -73,7 +73,8 @@ def run_ocr(doc_type: str, file: UploadFile = File(...), vendor_pan: str = Form(
         if doc_type == "invoice":
             raw = settings.get("invoice.company_gstins", "")
             company = {g.strip().upper() for g in raw.split(",") if g.strip()}
-            result = PARSERS[doc_type](rows, vendor_pan.strip().upper() or None, company)
+            names = {n.strip() for n in settings.get("invoice.company_names", "").split(",") if n.strip()}
+            result = PARSERS[doc_type](rows, vendor_pan.strip().upper() or None, company, names)
         elif doc_type == "aadhaar":
             strict = settings.get("aadhaar.require_masked", "false").strip().lower() == "true"
             result = PARSERS[doc_type](rows, strict)

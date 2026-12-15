@@ -3,6 +3,7 @@ but this is what actually decides whether a PR can be saved."""
 from __future__ import annotations
 
 import re
+from datetime import date
 
 from backend.fields import FIELDS, GST_KEYS, NUMBER_KEYS
 from backend.validators import VALIDATORS, normalize_phone
@@ -38,6 +39,17 @@ PR_KEYS = {"pr_vendor_name": "vendor_name", "pr_vendor_address": "vendor_address
            "gst_vendor_type": "gst_vendor_type"}
 
 
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+          "October", "November", "December"]
+
+
+def month_of(iso: str) -> str:
+    try:
+        return MONTHS[date.fromisoformat(iso).month - 1]
+    except (TypeError, ValueError):
+        return ""
+
+
 def vendor_full_address(v: dict) -> str:
     parts = [v.get("address"), v.get("address_2"), v.get("city"), v.get("post_code")]
     return ", ".join(p for p in parts if p)
@@ -67,10 +79,9 @@ def build_submission(form: dict, field_meta: dict, settings: dict, aadhaar_last4
                 edited_presets[f["key"]] = {"source": "preset-edited", "default": default}
 
     # automatic fields (derived / copied): the user may overwrite them; blank -> automatic value
-    # In order: later rules read the final value of earlier ones (e.g. GST Vendor Type <- Partner Type).
-    pan = v["pan"]
+    # In order: later rules read the final value of earlier ones.
+    # Partner Type is not here: it is read from the invoice (Company / Individual) and chosen on the form.
     auto = [
-        ("partner_type", lambda: (settings.get(f"partner_type.{pan[3]}") if len(pan) >= 4 else None) or ""),
         ("pr_vendor_name", lambda: v["vendor_name"]),
         ("pr_vendor_address", lambda: vendor_full_address(v)),
         ("pr_vendor_contact", lambda: " / ".join(p for p in (v["phone_no"], v["email"]) if p)),
@@ -79,7 +90,10 @@ def build_submission(form: dict, field_meta: dict, settings: dict, aadhaar_last4
         ("pr_preferred_bank_account", lambda: v["preferred_bank_account"]),
         ("purchase_request_amount", lambda: v["amount"]),
         ("line_amount_excl_vat", lambda: v["amount"]),
-        ("gst_vendor_type", lambda: settings.get(f"gst_vendor_type.{v['partner_type']}", "")),
+        # from the invoice: a GST number means the vendor is GST-registered
+        ("gst_vendor_type", lambda: "Registered" if v["gst_number"] else "Unregistered"),
+        ("invoice_received_date", lambda: v["invoice_date"]),
+        ("budget_period", lambda: month_of(v["invoice_date"])),
     ]
     for key, rule in auto:
         value = rule()
@@ -91,11 +105,12 @@ def build_submission(form: dict, field_meta: dict, settings: dict, aadhaar_last4
     gst_charged = any(v[k] for k in GST_KEYS)
     for f in FIELDS:
         key, val = f["key"], v[f["key"]]
-        required = f["required"] is True or (f["required"] == "gst" and gst_charged)
+        required = f["required"] is True or (f["required"] == "gst" and gst_charged) \
+            or (key == "gst_number" and v["gst_vendor_type"] == "Registered")
         if key in errors:
             continue
         if required and not val:
-            errors[key] = "Required"
+            errors[key] = "Required for a Registered vendor" if key == "gst_number" and not gst_charged else "Required"
         elif val and f.get("validator") and not VALIDATORS[f["validator"]][0](val):
             errors[key] = VALIDATORS[f["validator"]][1]
         elif val and f.get("options") and val not in f["options"]:

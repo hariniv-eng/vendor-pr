@@ -30,12 +30,10 @@ insert into settings (key, value, label) values
   ('pr.po_location_code',               'HBT',              'Required PO Details: Location Code'),
   ('pr.gst_group_code',                 'S18',              'Required PO Details: GST Group Code (set S18, set type, then clear)'),
   ('pr.gst_group_type',                 'Service',          'Required PO Details: GST Group Type'),
-  ('partner_type.P',                    'Individual',       'Partner Type when PAN 4th letter is P'),
-  ('partner_type.C',                    'Company',          'Partner Type when PAN 4th letter is C'),
-  ('gst_vendor_type.Individual',        'Unregistered',     'GST Vendor Type when Partner Type is Individual'),
-  ('gst_vendor_type.Company',           'Registered',       'GST Vendor Type when Partner Type is Company'),
+  ('pr.included_in_budget',             'Yes',              'PR Details: Included in Budget'),
   ('ocr.confidence_threshold',          '0.85',             'OCR values below this confidence are marked amber'),
   ('invoice.company_gstins',            '',                 'Our own GSTINs (comma-separated) to ignore on vendor invoices'),
+  ('invoice.company_names',             'NxtWave, NIAT',    'Our own company names (comma-separated), so they are never read as the vendor''s company'),
   ('aadhaar.require_masked',            'false',            'true = reject an Aadhaar that shows the full number; false = accept it, keep only the last 4 digits')
 on conflict (key) do nothing;
 

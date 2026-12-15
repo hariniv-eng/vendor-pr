@@ -134,10 +134,9 @@ SETTINGS = {
     "pr.responsible_department_general": "NIAT_tutors", "pr.program_code": "NIAT",
     "pr.sub_program_code": "NIAT 352", "pr.responsible_department_invoice": "NIAT_tutors",
     "pr.beneficiary_department": "NIAT_tutors", "pr.ship_to_location": "HBT",
-    "pr.pay_to": "Default (Vendor)", "partner_type.P": "Individual", "partner_type.C": "Company",
+    "pr.pay_to": "Default (Vendor)", "pr.included_in_budget": "Yes",
     "pr.expense_type": "OPEX", "pr.po_line_type": "G/L Account", "pr.po_location_code": "HBT",
     "pr.gst_group_code": "S18", "pr.gst_group_type": "Service",
-    "gst_vendor_type.Individual": "Unregistered", "gst_vendor_type.Company": "Registered",
     "ocr.confidence_threshold": "0.85",
 }
 
@@ -150,7 +149,7 @@ def good_form(**over):
          "invoice_date": "2026-11-15", "purpose": "Tutoring - November", "program_code": "",
          "pr_type": "Invoice", "payment_terms": "100% payment after service / goods delivered",
          "start_date": "2026-11-01", "end_date": "2026-11-30", "service_delivered": "Completed and Reviewed",
-         "invoice_received_date": "2026-11-20", "payment_nature": "One-time",
+         "invoice_received_date": "2026-11-20", "payment_nature": "One-time", "partner_type": "Individual",
          "service_delivered_remark": "Sessions taken", "po_description": "Tutoring sessions", "quantity": "2"}
     f.update(over)
     return f
@@ -177,13 +176,11 @@ def test_submit_keeps_edited_fixed_values_and_records_them():
 
 
 def test_submit_every_automatic_field_is_editable():
-    form = good_form(partner_type="Company", pr_vendor_name="RAVI K TESTER", pr_vendor_contact="9876543210",
+    form = good_form(pr_vendor_name="RAVI K TESTER", pr_vendor_contact="9876543210",
                      vendor_no="V-000123", preferred_bank_account="SBI-MAIN", account_holder_email="ravi.bank@example.com")
     payload, errors = build_submission(form, {}, SETTINGS, "4321")
     assert errors == {}
     v, b, pr = payload["vendor"], payload["bank"], payload["pr"]
-    assert v["partner_type"] == "Company"  # user overrode the PAN-derived "Individual"
-    assert v["field_meta"]["partner_type"] == {"source": "edited", "auto": "Individual"}
     assert v["vendor_no"] == "V-000123" and v["preferred_bank_account_code"] == "SBI-MAIN"
     assert pr["vendor_name"] == "RAVI K TESTER" and pr["vendor_contact"] == "9876543210"
     assert pr["vendor_address"] == "12-3 Sample Street, Bengaluru, 560034"  # left blank -> copied
@@ -214,8 +211,8 @@ def test_submit_blocks_unconfirmed_low_confidence_ocr():
     assert errors == {}
 
 
-def test_submit_partner_type_other_letter_needs_choice_and_aadhaar_needed():
-    _, errors = build_submission(good_form(pan="ABCHT1234F"), {}, SETTINGS, None)
+def test_submit_partner_type_must_be_chosen_and_aadhaar_needed():
+    _, errors = build_submission(good_form(partner_type=""), {}, SETTINGS, None)
     assert errors["partner_type"] == "Required"
     assert "aadhaar" in errors
 
@@ -229,17 +226,22 @@ def test_submit_pr_details_po_line_and_tax_defaults():
     assert pr["preferred_bank_account"] == payload["vendor"]["preferred_bank_account_code"] == "123456789012"
     assert (pr["expense_type"], pr["po_line_type"], pr["po_location_code"]) == ("OPEX", "G/L Account", "HBT")
     assert (pr["gst_group_code"], pr["gst_group_type"], pr["ship_to_location"]) == ("S18", "Service", "HBT")
-    assert pr["gst_vendor_type"] == "Unregistered"  # Individual
+    assert pr["gst_vendor_type"] == "Unregistered"  # no GST number on the invoice
     assert pr["gl_account_no"] == "" and pr["budget_line_no"] == ""
     assert pr["quantity"] == "2" and pr["pr_type"] == "Invoice"
 
 
-def test_submit_gst_vendor_type_follows_final_partner_type_and_is_editable():
-    payload, _ = build_submission(good_form(partner_type="Company"), {}, SETTINGS, "4321")
-    assert payload["pr"]["gst_vendor_type"] == "Registered"
-    payload, _ = build_submission(good_form(gst_vendor_type="Registered", purchase_request_amount="5000"), {}, SETTINGS, "4321")
-    assert payload["pr"]["gst_vendor_type"] == "Registered"
-    assert payload["pr"]["field_meta"]["gst_vendor_type"] == {"source": "edited", "auto": "Unregistered"}
+def test_submit_gst_vendor_type_from_gst_number_and_is_editable():
+    payload, errors = build_submission(good_form(gst_number=GSTIN, gst_rate="18", gst_amount="1800"), {}, SETTINGS, "4321")
+    assert errors == {} and payload["pr"]["gst_vendor_type"] == "Registered"
+    assert payload["vendor"]["partner_type"] == "Individual"  # independent of GST registration
+    payload, errors = build_submission(good_form(gst_vendor_type="Registered", gst_number=GSTIN, gst_rate="18",
+                                                 gst_amount="1800", purchase_request_amount="5000"), {}, SETTINGS, "4321")
+    assert errors == {} and payload["pr"]["gst_vendor_type"] == "Registered"
+    payload, errors = build_submission(good_form(gst_vendor_type="Unregistered", gst_number=GSTIN, gst_rate="18",
+                                                 gst_amount="1800", purchase_request_amount="5000"), {}, SETTINGS, "4321")
+    assert errors == {} and payload["pr"]["gst_vendor_type"] == "Unregistered"  # user may override
+    assert payload["pr"]["field_meta"]["gst_vendor_type"] == {"source": "edited", "auto": "Registered"}
     assert payload["pr"]["purchase_request_amount"] == "5000"
 
 
@@ -260,11 +262,47 @@ def test_submit_spec_v4_fields():
     pr = payload["pr"]
     assert (pr["invoice_received_date"], pr["included_in_budget"], pr["budget_period"], pr["payment_nature"]) == \
         ("2026-11-20", "Yes", "September", "One-time")
-    payload, errors = build_submission(good_form(), {}, SETTINGS, "4321")  # budget fields optional for now
-    assert errors == {} and payload["pr"]["included_in_budget"] == ""
+    payload, errors = build_submission(good_form(included_in_budget="No"), {}, SETTINGS, "4321")  # editable
+    assert errors == {} and payload["pr"]["included_in_budget"] == "No"
     _, errors = build_submission(good_form(payment_nature="", included_in_budget="Maybe", budget_period="Sept",
                                            service_delivered="Completed", invoice_received_date="2026-11-10"),
                                  {}, SETTINGS, "4321")
     assert errors["payment_nature"] == "Required"
     assert all("Choose one of" in errors[k] for k in ("included_in_budget", "budget_period", "service_delivered"))
     assert "before the invoice date" in errors["invoice_received_date"]
+
+
+# ----------------------------------------------------------------- rules from the invoice (Dec 2026)
+def test_invoice_fields_fill_received_date_budget_period_and_included():
+    form = good_form(invoice_received_date="", budget_period="", included_in_budget="", invoice_date="2026-11-15")
+    payload, errors = build_submission(form, {}, SETTINGS, "4321")
+    assert errors == {}
+    pr = payload["pr"]
+    assert pr["invoice_received_date"] == "2026-11-15"   # = invoice date
+    assert pr["budget_period"] == "November"             # month of the invoice date
+    assert pr["included_in_budget"] == "Yes"             # fixed default
+    payload, errors = build_submission(good_form(budget_period="December"), {}, SETTINGS, "4321")
+    assert errors == {} and payload["pr"]["budget_period"] == "December"  # user may change it
+    assert payload["pr"]["field_meta"]["budget_period"] == {"source": "edited", "auto": "November"}
+
+
+def test_registered_vendor_needs_gst_number_unregistered_does_not():
+    payload, errors = build_submission(good_form(), {}, SETTINGS, "4321")
+    assert errors == {} and payload["pr"]["gst_vendor_type"] == "Unregistered" and payload["pr"]["gst_number"] == ""
+    _, errors = build_submission(good_form(gst_vendor_type="Registered"), {}, SETTINGS, "4321")
+    assert errors["gst_number"] == "Required for a Registered vendor"
+
+
+def test_invoice_partner_type_company_or_individual():
+    company = R("SAMPLE LEARNING SOLUTIONS PVT LTD", "12 Test Road, Bengaluru", "Bill To: NxtWave Disruptive Technologies",
+                "Invoice No: 9", "Description  Amount", "Tutoring services 5,000")
+    out = parse_invoice(company, None, set(), {"NxtWave"})["fields"]["partner_type"]
+    assert out["value"] == "Company" and out["confidence"] >= 0.85
+    person = R("Ravi Kumar Tester", "12 Test Road, Bengaluru", "Bill To: NxtWave Disruptive Technologies Pvt Ltd",
+               "Invoice No: 9", "Description  Amount", "Tutoring services 5,000")
+    out = parse_invoice(person, None, set(), {"NxtWave"})["fields"]["partner_type"]
+    assert out["value"] == "Individual" and out["confidence"] < 0.85  # amber: user confirms
+    # our own company name in the header is never taken as the vendor's
+    ours = R("Invoice to NxtWave Pvt Ltd", "Ravi Kumar Tester", "Amount 5,000")
+    assert parse_invoice(R("NxtWave Pvt Ltd", "Ravi Kumar Tester"), None, set(), {"NxtWave"})["fields"]["partner_type"]["value"] == "Individual"
+    assert parse_invoice(ours, None, set(), {"NxtWave"})["fields"]["partner_type"]["value"] == "Individual"

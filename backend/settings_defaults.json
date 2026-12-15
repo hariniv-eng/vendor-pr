@@ -16,11 +16,9 @@
   "pr.po_location_code": "HBT",
   "pr.gst_group_code": "S18",
   "pr.gst_group_type": "Service",
-  "partner_type.P": "Individual",
-  "partner_type.C": "Company",
-  "gst_vendor_type.Individual": "Unregistered",
-  "gst_vendor_type.Company": "Registered",
+  "pr.included_in_budget": "Yes",
   "ocr.confidence_threshold": "0.85",
   "invoice.company_gstins": "",
+  "invoice.company_names": "NxtWave, NIAT",
   "aadhaar.require_masked": "false"
 }
