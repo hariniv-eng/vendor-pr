@@ -135,6 +135,9 @@ SETTINGS = {
     "pr.sub_program_code": "NIAT 352", "pr.responsible_department_invoice": "NIAT_tutors",
     "pr.beneficiary_department": "NIAT_tutors", "pr.ship_to_location": "HBT",
     "pr.pay_to": "Default (Vendor)", "pr.included_in_budget": "Yes",
+    "payment_terms.Invoice": "100% payment after service / goods delivered",
+    "payment_terms.Quotation": "100% advance payment", "payment_terms.E-commerce": "",
+    "gst_vendor_type.Individual": "Unregistered", "gst_vendor_type.Company": "Registered",
     "pr.expense_type": "OPEX", "pr.po_line_type": "G/L Account", "pr.po_location_code": "HBT",
     "pr.gst_group_code": "S18", "pr.gst_group_type": "Service",
     "ocr.confidence_threshold": "0.85",
@@ -196,10 +199,11 @@ def test_submit_blank_automatic_fields_get_automatic_values():
 
 
 def test_submit_blocks_missing_invalid_and_partial_gst():
-    _, errors = build_submission(good_form(email="", post_code="12345", gst_number=GSTIN), {}, SETTINGS, "4321")
+    _, errors = build_submission(good_form(email="", post_code="12345", gst_number=GSTIN, partner_type="Company"),
+                                 {}, SETTINGS, "4321")
     assert errors["email"] == "Required"
     assert "PIN" in errors["post_code"]
-    assert errors["gst_rate"] == "Required" and errors["gst_amount"] == "Required"
+    assert errors["gst_rate"] == errors["gst_amount"] == "Required for a Registered vendor"
 
 
 def test_submit_blocks_unconfirmed_low_confidence_ocr():
@@ -231,14 +235,16 @@ def test_submit_pr_details_po_line_and_tax_defaults():
     assert pr["quantity"] == "2" and pr["pr_type"] == "Invoice"
 
 
-def test_submit_gst_vendor_type_from_gst_number_and_is_editable():
-    payload, errors = build_submission(good_form(gst_number=GSTIN, gst_rate="18", gst_amount="1800"), {}, SETTINGS, "4321")
+def test_submit_gst_vendor_type_from_partner_type_and_is_editable():
+    payload, errors = build_submission(good_form(partner_type="Company", gst_number=GSTIN, gst_rate="18",
+                                                 gst_amount="1800"), {}, SETTINGS, "4321")
     assert errors == {} and payload["pr"]["gst_vendor_type"] == "Registered"
-    assert payload["vendor"]["partner_type"] == "Individual"  # independent of GST registration
+    payload, errors = build_submission(good_form(partner_type=""), {}, SETTINGS, "4321")
+    assert errors["partner_type"] == "Required"
     payload, errors = build_submission(good_form(gst_vendor_type="Registered", gst_number=GSTIN, gst_rate="18",
                                                  gst_amount="1800", purchase_request_amount="5000"), {}, SETTINGS, "4321")
     assert errors == {} and payload["pr"]["gst_vendor_type"] == "Registered"
-    payload, errors = build_submission(good_form(gst_vendor_type="Unregistered", gst_number=GSTIN, gst_rate="18",
+    payload, errors = build_submission(good_form(partner_type="Company", gst_vendor_type="Unregistered", gst_number=GSTIN, gst_rate="18",
                                                  gst_amount="1800", purchase_request_amount="5000"), {}, SETTINGS, "4321")
     assert errors == {} and payload["pr"]["gst_vendor_type"] == "Unregistered"  # user may override
     assert payload["pr"]["field_meta"]["gst_vendor_type"] == {"source": "edited", "auto": "Registered"}
@@ -287,8 +293,15 @@ def test_invoice_fields_fill_received_date_budget_period_and_included():
 
 
 def test_registered_vendor_needs_gst_number_unregistered_does_not():
-    payload, errors = build_submission(good_form(), {}, SETTINGS, "4321")
+    # Individual -> Unregistered: no GST fields needed, even a partly filled one
+    payload, errors = build_submission(good_form(partner_type="Individual", gst_rate="18"), {}, SETTINGS, "4321")
     assert errors == {} and payload["pr"]["gst_vendor_type"] == "Unregistered" and payload["pr"]["gst_number"] == ""
+    # Company -> Registered: GST number, rate and amount all required
+    _, errors = build_submission(good_form(partner_type="Company"), {}, SETTINGS, "4321")
+    assert all(errors[k] == "Required for a Registered vendor" for k in ("gst_number", "gst_rate", "gst_amount"))
+    # a Company marked Unregistered by the user needs no GST
+    payload, errors = build_submission(good_form(partner_type="Company", gst_vendor_type="Unregistered"), {}, SETTINGS, "4321")
+    assert errors == {} and payload["pr"]["field_meta"]["gst_vendor_type"] == {"source": "edited", "auto": "Registered"}
     _, errors = build_submission(good_form(gst_vendor_type="Registered"), {}, SETTINGS, "4321")
     assert errors["gst_number"] == "Required for a Registered vendor"
 
@@ -306,3 +319,25 @@ def test_invoice_partner_type_company_or_individual():
     ours = R("Invoice to NxtWave Pvt Ltd", "Ravi Kumar Tester", "Amount 5,000")
     assert parse_invoice(R("NxtWave Pvt Ltd", "Ravi Kumar Tester"), None, set(), {"NxtWave"})["fields"]["partner_type"]["value"] == "Individual"
     assert parse_invoice(ours, None, set(), {"NxtWave"})["fields"]["partner_type"]["value"] == "Individual"
+
+
+def test_document_type_sets_pr_type():
+    kind = lambda *lines: parse_invoice(R(*lines), None)["fields"].get("pr_type", {}).get("value")
+    assert kind("TAX INVOICE", "Ravi Kumar Tester", "Invoice No: 9", "Total 5,000") == "Invoice"
+    assert kind("QUOTATION", "Sample Solutions Pvt Ltd", "Quotation No: Q-7", "Total 5,000") == "Quotation"
+    assert kind("PROFORMA INVOICE", "Sample Solutions Pvt Ltd", "Total 5,000") == "Quotation"
+    assert kind("Tax Invoice", "Sold By: Sample Retail Pvt Ltd", "Order Number: 403-111", "Total 999") == "E-commerce"
+    # "as per quotation" lower down does not make an invoice a quotation
+    assert kind("TAX INVOICE", "Ravi", "a", "b", "c", "d", "e", "f", "Supplied as per your quotation Q-7") == "Invoice"
+    assert parse_invoice(R("QUOTATION", "Quotation No: Q-7"), None)["fields"]["invoice_number"]["value"] == "Q-7"
+
+
+def test_payment_terms_follow_pr_type():
+    for pr_type, terms in (("Invoice", "100% payment after service / goods delivered"),
+                           ("Quotation", "100% advance payment")):
+        payload, errors = build_submission(good_form(pr_type=pr_type, payment_terms=""), {}, SETTINGS, "4321")
+        assert errors == {} and payload["pr"]["payment_terms"] == terms
+    _, errors = build_submission(good_form(pr_type="E-commerce", payment_terms=""), {}, SETTINGS, "4321")
+    assert errors["payment_terms"] == "Required"  # no rule yet: chosen on the form
+    payload, errors = build_submission(good_form(pr_type="Quotation", payment_terms="Others"), {}, SETTINGS, "4321")
+    assert errors == {} and payload["pr"]["payment_terms"] == "Others"  # editable

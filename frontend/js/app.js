@@ -179,9 +179,11 @@
     pr_preferred_bank_account: (v) => v.preferred_bank_account || "",
     purchase_request_amount: (v) => v.amount || "",
     line_amount_excl_vat: (v) => v.amount || "",
-    // from the invoice: a GST number means Registered, none means Unregistered (blank until the invoice is read)
-    gst_vendor_type: (v) => (v.gst_number || "").trim() ? "Registered"
-      : (v.invoice_number || v.invoice_date || v.amount) ? "Unregistered" : "",
+    // from Partner Type: Company -> Registered, Individual -> Unregistered (settings gst_vendor_type.*).
+    // If Partner Type is not set yet: a GST number on the invoice means Registered.
+    gst_vendor_type: (v) => S.settings[`gst_vendor_type.${v.partner_type}`]
+      || ((v.gst_number || "").trim() ? "Registered" : (v.invoice_number || v.invoice_date || v.amount) ? "Unregistered" : ""),
+    payment_terms: (v) => (v.pr_type && S.settings[`payment_terms.${v.pr_type}`]) || "",
     invoice_received_date: (v) => v.invoice_date || "",
     budget_period: (v) => monthOf(v.invoice_date),
   };
@@ -230,7 +232,7 @@
     lab.htmlFor = `f-${f.key}`;
     lab.textContent = f.label;
     if (f.required === true) lab.append(el("span", "text-red-600 ml-0.5", "*"));
-    if (f.required === "gst") lab.append(el("span", "text-slate-400 ml-1 text-xs font-normal", "(if GST charged)"));
+    if (f.required === "gst") lab.append(el("span", "text-slate-400 ml-1 text-xs font-normal", "(if Registered)"));
     head.append(lab, el("span", "badge text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-500", SOURCE_BADGE[f.source] || f.source));
     wrap.append(head);
 
@@ -309,10 +311,6 @@
   }
 
   // ------------------------------------------------------------------ derived values & state
-  function gstCharged() {
-    return ["gst_number", "gst_rate", "gst_amount"].some((k) => (S.values[k] || "").trim());
-  }
-
   function recompute() {
     const v = S.values;
     S.auto = {};
@@ -337,8 +335,8 @@
 
   function statusOf(f) {
     const val = (S.values[f.key] ?? "").toString().trim();
-    const registeredNeedsGstin = f.key === "gst_number" && S.values.gst_vendor_type === "Registered";
-    const required = f.required === true || (f.required === "gst" && gstCharged()) || registeredNeedsGstin;
+    const gstNeeded = f.required === "gst" && S.values.gst_vendor_type === "Registered";
+    const required = f.required === true || gstNeeded;
     if (f.source === "preset") {
       const def = S.settings[f.preset] ?? "";
       if (!val) return ["red", def ? `Required — default is "${def}"` : "Required"];
@@ -346,7 +344,7 @@
       return ["ok", ""];
     }
     if (S.serverErrors[f.key]) return ["red", S.serverErrors[f.key]];
-    if (required && !val) return ["red", registeredNeedsGstin && !gstCharged() ? "Required for a Registered vendor" : "Required"];
+    if (required && !val) return ["red", gstNeeded ? "Required for a Registered vendor" : "Required"];
     if (val && f.validator) {
       const [ok, msg] = V.rules[f.validator];
       if (!ok(val)) return ["red", msg];

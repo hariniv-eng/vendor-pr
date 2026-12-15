@@ -90,8 +90,11 @@ def build_submission(form: dict, field_meta: dict, settings: dict, aadhaar_last4
         ("pr_preferred_bank_account", lambda: v["preferred_bank_account"]),
         ("purchase_request_amount", lambda: v["amount"]),
         ("line_amount_excl_vat", lambda: v["amount"]),
-        # from the invoice: a GST number means the vendor is GST-registered
-        ("gst_vendor_type", lambda: "Registered" if v["gst_number"] else "Unregistered"),
+        # from Partner Type (Company -> Registered, Individual -> Unregistered, via settings);
+        # if Partner Type is not set yet, from the invoice: a GST number means Registered
+        ("gst_vendor_type", lambda: settings.get(f"gst_vendor_type.{v['partner_type']}", "")
+            or ("Registered" if v["gst_number"] else "Unregistered")),
+        ("payment_terms", lambda: settings.get(f"payment_terms.{v['pr_type']}", "") if v["pr_type"] else ""),
         ("invoice_received_date", lambda: v["invoice_date"]),
         ("budget_period", lambda: month_of(v["invoice_date"])),
     ]
@@ -102,15 +105,15 @@ def build_submission(form: dict, field_meta: dict, settings: dict, aadhaar_last4
         elif value and v[key] != value:
             edited_presets[key] = {"source": "edited", "auto": value}
 
-    gst_charged = any(v[k] for k in GST_KEYS)
+    # GST number / rate / amount: required for a Registered vendor, not needed for an Unregistered one
+    registered = v["gst_vendor_type"] == "Registered"
     for f in FIELDS:
         key, val = f["key"], v[f["key"]]
-        required = f["required"] is True or (f["required"] == "gst" and gst_charged) \
-            or (key == "gst_number" and v["gst_vendor_type"] == "Registered")
+        required = f["required"] is True or (f["required"] == "gst" and registered)
         if key in errors:
             continue
         if required and not val:
-            errors[key] = "Required for a Registered vendor" if key == "gst_number" and not gst_charged else "Required"
+            errors[key] = "Required for a Registered vendor" if f["required"] == "gst" else "Required"
         elif val and f.get("validator") and not VALIDATORS[f["validator"]][0](val):
             errors[key] = VALIDATORS[f["validator"]][1]
         elif val and f.get("options") and val not in f["options"]:
