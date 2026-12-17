@@ -36,9 +36,17 @@ insert into settings (key, value, label) values
   ('payment_terms.E-commerce',          '',                                             'Payment Terms when PR Type is E-commerce (blank = choose on the form)'),
   ('ocr.confidence_threshold',          '0.85',             'OCR values below this confidence are marked amber'),
   ('invoice.company_gstins',            '',                 'Our own GSTINs (comma-separated) to ignore on vendor invoices'),
+  ('approval.budget_team_email',       'harini.v@nxtwave.co.in',          'Approvals: who is emailed for the budget line number (their replies are read)'),
+  ('approval.manager_email',            'dharavath.jayanth@nxtwave.co.in', 'Approvals: HOD / manager who approves or rejects PRs'),
   ('invoice.company_names',             'NxtWave, NIAT',    'Our own company names (comma-separated), so they are never read as the vendor''s company'),
   ('aadhaar.require_masked',            'false',            'true = reject an Aadhaar that shows the full number; false = accept it, keep only the last 4 digits')
 on conflict (key) do nothing;
+
+-- Fill the approval addresses in databases created before they were known (never overwrites a value set later).
+update settings set value = 'harini.v@nxtwave.co.in'
+  where key = 'approval.budget_team_email' and value = '';
+update settings set value = 'dharavath.jayanth@nxtwave.co.in'
+  where key = 'approval.manager_email' and value = '';
 
 -- Spec v3 (9 Dec 2026): shipping Location Code is HBT. Only replaces the old default, never a value you set.
 update settings set value = 'HBT', label = 'PR: Shipping and Payment — Location Code'
@@ -159,6 +167,37 @@ alter table purchase_requisitions
   add column if not exists budget_period            text,
   add column if not exists payment_nature           text;
 
+-- Approval workflow (Dec 2026). status: Submitted -> Awaiting budget line -> Awaiting approval -> Approved / Rejected
+alter table purchase_requisitions
+  add column if not exists requester_name           text,
+  add column if not exists requester_email          text,
+  add column if not exists ref                      text unique,   -- short code in email subjects, e.g. [PR 7F3K2Q9A]
+  add column if not exists approval_token           text unique,   -- secret part of the manager's Approve / Reject link
+  add column if not exists status_note              text,          -- e.g. why an email could not be sent
+  add column if not exists budget_reply             text,          -- the budget team's reply, as received
+  add column if not exists budget_requested_at      timestamptz,
+  add column if not exists budget_received_at       timestamptz,
+  add column if not exists approval_requested_at    timestamptz,
+  add column if not exists decided_at               timestamptz,
+  add column if not exists decided_by               text,
+  add column if not exists decision_note            text;
+
+-- What happened to each PR, in order (emails sent, replies read, decisions).
+create table if not exists pr_events (
+  id          bigserial primary key,
+  pr_id       uuid not null references purchase_requisitions(id) on delete cascade,
+  at          timestamptz not null default now(),
+  kind        text not null,
+  detail      text
+);
+create index if not exists pr_events_pr on pr_events (pr_id, at);
+
+-- Small key/value store for the app itself (e.g. up to when the mailbox was read).
+create table if not exists app_state (
+  key    text primary key,
+  value  text not null
+);
+
 do $$ begin
   alter table purchase_requisitions
     add constraint pr_dates_in_order check (end_date is null or start_date is null or end_date >= start_date);
@@ -255,7 +294,8 @@ begin
     start_date, end_date, expense_type, service_delivered, service_delivered_remark,
     po_line_type, gl_account_no, po_description, po_location_code, quantity,
     line_amount_excl_vat, gst_group_code, gst_group_type, gst_vendor_type,
-    invoice_received_date, included_in_budget, budget_period, payment_nature
+    invoice_received_date, included_in_budget, budget_period, payment_nature,
+    requester_name, requester_email
   ) values (
     v_id, b_id, r->>'vendor_name', r->>'vendor_address', r->>'vendor_contact',
     r->>'responsible_department_general', (r->>'amount')::numeric, r->>'invoice_number',
@@ -272,7 +312,8 @@ begin
     (r->>'quantity')::numeric, (r->>'line_amount_excl_vat')::numeric,
     r->>'gst_group_code', r->>'gst_group_type', r->>'gst_vendor_type',
     (r->>'invoice_received_date')::date, nullif(r->>'included_in_budget', ''),
-    nullif(r->>'budget_period', ''), r->>'payment_nature'
+    nullif(r->>'budget_period', ''), r->>'payment_nature',
+    nullif(r->>'requester_name', ''), nullif(r->>'requester_email', '')
   )
   returning id into pr_id;
 

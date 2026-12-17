@@ -88,6 +88,58 @@ class PostgresRepo:
             row = conn.execute("select submit_pr(%s::jsonb)", (json.dumps(payload),)).fetchone()
         return row[0]
 
+    # ---- approval workflow (backend/workflow.py)
+    PR_UPDATABLE = {"ref", "approval_token", "status", "status_note", "budget_line_no", "budget_reply",
+                    "budget_requested_at", "budget_received_at", "approval_requested_at",
+                    "decided_at", "decided_by", "decision_note"}
+
+    def get_pr(self, id=None, ref=None, token=None) -> dict | None:
+        col, val = ("id", id) if id else ("ref", ref) if ref else ("approval_token", token)
+        if not val:
+            return None
+        with self._connect() as conn:
+            row = conn.execute(f"select to_jsonb(p) - 'field_meta' from purchase_requisitions p where {col} = %s",
+                               (str(val),)).fetchone()
+        return row[0] if row else None
+
+    def update_pr(self, pr_id: str, fields: dict) -> None:
+        bad = set(fields) - self.PR_UPDATABLE
+        if bad:
+            raise ValueError(f"not updatable: {bad}")
+        if fields:
+            sets = ", ".join(f"{k} = %s" for k in fields)
+            with self._connect() as conn:
+                conn.execute(f"update purchase_requisitions set {sets} where id = %s", (*fields.values(), str(pr_id)))
+
+    def add_event(self, pr_id: str, kind: str, detail: str | None) -> None:
+        with self._connect() as conn:
+            conn.execute("insert into pr_events (pr_id, kind, detail) values (%s, %s, %s)", (str(pr_id), kind, detail))
+
+    def list_prs(self, limit: int = 200) -> list[dict]:
+        with self._connect() as conn:
+            prs = [r[0] for r in conn.execute(
+                "select to_jsonb(p) - 'field_meta' - 'approval_token' from purchase_requisitions p "
+                "where ref is not null order by created_at desc limit %s", (limit,)).fetchall()]
+            ids = [p["id"] for p in prs]
+            events = conn.execute("select pr_id::text, at, kind, detail from pr_events where pr_id::text = any(%s) "
+                                  "order by at, id", (ids,)).fetchall() if ids else []
+        by_pr = {}
+        for pr_id, at, kind, detail in events:
+            by_pr.setdefault(pr_id, []).append({"at": at.isoformat(), "kind": kind, "detail": detail})
+        for p in prs:
+            p["events"] = by_pr.get(p["id"], [])
+        return prs
+
+    def get_state(self, key: str) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute("select value from app_state where key = %s", (key,)).fetchone()
+        return row[0] if row else None
+
+    def set_state(self, key: str, value: str) -> None:
+        with self._connect() as conn:
+            conn.execute("insert into app_state (key, value) values (%s, %s) "
+                         "on conflict (key) do update set value = excluded.value", (key, value))
+
 
 _repo = None
 _lock = threading.Lock()

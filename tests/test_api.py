@@ -7,11 +7,13 @@ from fastapi.testclient import TestClient
 
 from backend import main
 from tests.test_rules import SETTINGS, good_form
+from tests.test_workflow import MemoryStore
 from tools.make_samples import DOCS, make_image, make_invoice_pdf
 
 
-class FakeRepo:
+class FakeRepo(MemoryStore):
     def __init__(self):
+        super().__init__()
         self.uploaded, self.removed, self.payload = {}, [], None
         self.fail = False
 
@@ -28,12 +30,17 @@ class FakeRepo:
         if self.fail:
             raise RuntimeError("db down")
         self.payload = payload
+        self.add_pr("p1", **payload["pr"])
         return {"vendor_id": "v1", "bank_account_id": "b1", "pr_id": "p1"}
 
 
 @pytest.fixture()
 def client(monkeypatch):
-    repo = FakeRepo()
+    from backend.mailer import LogMailer
+    repo, mailer = FakeRepo(), LogMailer()
+    repo.get_settings = lambda: {**SETTINGS, "approval.budget_team_email": "budget@example.com",
+                                 "approval.manager_email": "manager@example.com"}
+    monkeypatch.setattr(main, "get_mailer", lambda: mailer)
     monkeypatch.setattr(main, "get_repo", lambda: repo)
     monkeypatch.setattr(main.app_settings, "get_repo", lambda: repo)
     with TestClient(main.app) as c:
@@ -152,3 +159,33 @@ def test_scanned_pdf_ignores_junk_text_layer(client, tmp_path):
     assert f["account_holder_name"]["value"] == "RAVI KUMAR TESTER"  # "Mr." stripped
     assert f["bank_branch_no"]["value"] == "12345"
     assert f["bank_address"]["value"] == "Samplenagar Branch, PLOT NO 7 & 8, TEST TOWERS, SAMPLE MAIN ROAD"
+
+
+def test_submit_starts_approval_and_cards_show_it(client):
+    r = _submit(client, good_form(po_description="10 Arduino kits"))
+    d = r.json()
+    assert r.status_code == 200 and d["status"] == "Awaiting budget line" and len(d["ref"]) == 8
+    cards = client.get("/api/prs").json()
+    card = cards["prs"][0]
+    assert card["ref"] == d["ref"] and card["requester_name"] == "Harini V" and "approval_token" not in card
+    assert cards["mail"]["provider"] == "log" and "[PR " in cards["mail"]["outbox"][0]["subject"]
+
+    # budget team replies (test mode) -> manager emailed -> manager approves through the link page
+    r = client.post(f"/api/prs/{d['ref']}/simulate-reply", json={"text": "BL-2026-0042"})
+    assert r.json()["filled"] == 1
+    token = client.repo.prs["p1"]["approval_token"]
+    page = client.get(f"/approve/{token}?action=reject")
+    assert page.status_code == 200 and "Reject PR" in page.text and "BL-2026-0042" in page.text
+    assert client.post(f"/approve/{token}", data={"action": "reject", "note": ""}).status_code == 409
+    r = client.post(f"/approve/{token}", data={"action": "approve", "note": "ok"})
+    assert r.status_code == 200 and "PR approved" in r.text
+    assert client.get("/api/prs").json()["prs"][0]["status"] == "Approved"
+    assert client.get("/approve/wrong-token").status_code == 404
+
+
+def test_manual_budget_line_and_resend(client):
+    ref = _submit(client, good_form()).json()["ref"]
+    assert client.post(f"/api/prs/{ref}/budget-line", json={"budget_line_no": "bad value!"}).status_code == 409
+    r = client.post(f"/api/prs/{ref}/budget-line", json={"budget_line_no": "4521"})
+    assert r.status_code == 200 and r.json()["status"] == "Awaiting approval" and "approval_token" not in r.json()
+    assert client.post(f"/api/prs/{ref}/resend").json()["status"] == "Awaiting approval"

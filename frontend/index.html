@@ -9,11 +9,15 @@
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
   <header class="bg-white border-b border-slate-200">
-    <div class="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
+    <div class="max-w-5xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-xl font-semibold">Vendor Purchase Requisition</h1>
         <p class="text-sm text-slate-500">Upload the documents — the form fills itself. Check anything marked amber.</p>
       </div>
+      <nav class="flex gap-2 text-sm order-first sm:order-last w-full sm:w-auto">
+        <a href="/" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white">+ New PR</a>
+        <a href="/approvals.html" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100">Approvals</a>
+      </nav>
       <div class="flex gap-3 text-xs">
         <span class="flex items-center gap-1"><span class="legend legend-red"></span>Missing / invalid</span>
         <span class="flex items-center gap-1"><span class="legend legend-amber"></span>Please confirm</span>
