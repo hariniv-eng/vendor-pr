@@ -2,6 +2,7 @@ fastapi==0.167.0
 uvicorn[standard]==0.56.0
 python-multipart==0.0.34
 python-dotenv==1.2.4
+httpx==0.28.1  # Microsoft Graph (email)
 psycopg[binary]==3.3.10
 replit-object-storage
 # Offline OCR (no external API): RapidOCR ships its ONNX models inside the package
@@ -12,4 +13,3 @@ pillow==13.0.0
 numpy==2.5.5
 # tests
 pytest
-httpx

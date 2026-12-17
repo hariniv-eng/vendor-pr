@@ -145,7 +145,8 @@ SETTINGS = {
 
 
 def good_form(**over):
-    f = {"vendor_name": "RAVI KUMAR TESTER", "pan": PAN, "address": "12-3 Sample Street", "city": "Bengaluru",
+    f = {"requester_name": "Harini V", "requester_email": "harini@example.com",
+         "vendor_name": "RAVI KUMAR TESTER", "pan": PAN, "address": "12-3 Sample Street", "city": "Bengaluru",
          "post_code": "560034", "phone_no": "+91 98765 43210", "email": "ravi.tester@example.com",
          "bank_account_no": "123456789012", "ifsc_code": "SMPL0001234", "account_holder_name": "RAVI KUMAR TESTER",
          "bank_address": "Sample Test Bank, Koramangala", "amount": "11,800.00", "invoice_number": "INV-1",

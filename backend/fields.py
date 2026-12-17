@@ -44,6 +44,11 @@ FIELDS = [
      "copy_from": "email", "validator": "email", "type": "email"},
 
     # ---------------- PR REQUEST (groups follow the spec's screen sections) ----------------
+    # Requested by (shown on the approval card and told about the decision)
+    {"key": "requester_name", "section": "pr", "group": "Requested by", "label": "Your name", "required": True, "source": "typed",
+     "maxlength": 100},
+    {"key": "requester_email", "section": "pr", "group": "Requested by", "label": "Your email", "required": True, "source": "typed",
+     "validator": "email", "type": "email", "hint": "You will get an email when the PR is approved or rejected"},
     # General
     {"key": "pr_vendor_name", "section": "pr", "group": "General", "label": "Name", "required": True, "source": "copy", "copy_from": "vendor_name"},
     {"key": "responsible_department_general", "section": "pr", "group": "General", "label": "Responsible Department", "required": True,
@@ -55,8 +60,9 @@ FIELDS = [
     {"key": "pr_type", "section": "pr", "group": "PR Details", "label": "PR Type", "required": True, "source": "ocr:invoice",
      "type": "select", "options": ["Invoice", "Quotation", "E-commerce"],
      "hint": "Read from the uploaded document: invoice, quotation / proforma, or an online-store order"},
-    {"key": "budget_line_no", "section": "pr", "group": "PR Details", "label": "Budget Line No.", "required": False, "source": "typed",
-     "hint": "Source still to be defined"},
+    {"key": "budget_line_no", "section": "pr", "group": "PR Details", "label": "Budget Line No.", "required": False, "source": "later",
+     "placeholder": "Filled in after submit, from the budget team's reply",
+     "hint": "Leave blank: after you submit, the budget team is emailed and their reply fills it in. It is the PR number."},
     {"key": "pr_preferred_bank_account", "section": "pr", "group": "PR Details", "label": "Preferred Bank Account", "required": True,
      "source": "copy", "copy_from": "preferred_bank_account", "hint": "Carried over from the vendor card"},
     {"key": "purchase_request_amount", "section": "pr", "group": "PR Details", "label": "Purchase Request Amount", "required": True,

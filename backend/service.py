@@ -22,6 +22,7 @@ PR_KEYS = {"pr_vendor_name": "vendor_name", "pr_vendor_address": "vendor_address
            "responsible_department_invoice": "responsible_department_invoice",
            "beneficiary_department": "beneficiary_department", "ship_to_location": "ship_to_location",
            "pay_to": "pay_to",
+           "requester_name": "requester_name", "requester_email": "requester_email",
            # PR Details
            "pr_type": "pr_type", "budget_line_no": "budget_line_no",
            "pr_preferred_bank_account": "preferred_bank_account", "purchase_request_amount": "purchase_request_amount",

@@ -9,6 +9,55 @@ machine, no external API). Sideways/upside-down photos and scanned PDFs are hand
 - **Database:** PostgreSQL — Replit's built-in database (`DATABASE_URL`) — `database/schema.sql`
 - **File storage:** Replit App Storage on Replit; the folder `data/uploads/` when run on a PC
 
+## After Submit: approvals
+
+1. The PR is saved with status **Awaiting budget line**, and the budget team
+   (setting `approval.budget_team_email`) gets an email with subject `[PR XXXXXXXX] Budget line number needed …`.
+2. They **reply** with the budget line number on the first line (e.g. `BL-2026-014`, or `Budget line no: 4521`).
+   The app reads the mailbox every 2 minutes; a reply from the budget team fills the number in. A reply without a
+   recognisable number is shown on the PR's card so someone can type it in. Replies from anyone else are ignored.
+3. The budget line number is the **PR number**. Status becomes **Awaiting approval** and the manager
+   (setting `approval.manager_email`) gets an email with **Approve** / **Reject** buttons. Each opens a page to
+   confirm; rejecting needs a reason. A link works once.
+4. Status becomes **Approved** or **Rejected** and the requester (name and email typed on the form) is emailed.
+
+The **Approvals** page (`/approvals.html`) shows a card per PR: PR number, description, who raised it, the reason,
+the status and its history. There you can also type a budget line number by hand and resend an email.
+If the budget line number is already typed on the form, step 1–2 are skipped.
+
+Addresses in use: budget line number → `harini.v@nxtwave.co.in`; HOD / manager approval →
+`dharavath.jayanth@nxtwave.co.in`. To change them, update the database's `settings` table (several
+addresses: separate with commas):
+
+```sql
+update settings set value = 'budget-team@yourcompany.com' where key = 'approval.budget_team_email';
+update settings set value = 'manager@yourcompany.com'     where key = 'approval.manager_email';
+```
+
+Note: the app has no login yet, so anyone who can open it can see the Approvals page and type a budget line number.
+Only the manager's emailed links can approve or reject.
+
+### Email setup (Microsoft 365)
+
+Until this is done (`MAIL_PROVIDER=log`, the default) nothing is sent: each email appears at the bottom of the
+Approvals page, and a **Test: simulate a reply** button stands in for the budget team's reply.
+
+Microsoft 365 does not let apps read a mailbox with just a password, so the app uses **Microsoft Graph**.
+Ask your IT / Microsoft 365 admin to:
+
+1. Create (or pick) the mailbox the app will use, e.g. `pr-approvals@yourcompany.com` (a shared mailbox is fine).
+2. Azure portal → **Microsoft Entra ID → App registrations → New registration** (name: "Vendor PR app").
+   Note the **Directory (tenant) ID** and **Application (client) ID**.
+3. **Certificates & secrets → New client secret**. Copy the secret's **Value**.
+4. **API permissions → Add → Microsoft Graph → Application permissions**: `Mail.Send` and `Mail.Read`.
+   Then **Grant admin consent**.
+5. Recommended: limit the app to that one mailbox (Exchange *Application Access Policy* or *RBAC for Applications*),
+   otherwise it could read every mailbox in the company.
+
+Then in Replit → **Secrets** set: `MAIL_PROVIDER=graph`, `MAIL_FROM` (the mailbox), `MS_TENANT_ID`, `MS_CLIENT_ID`,
+`MS_CLIENT_SECRET`, and restart. Replies are read while the app is running; use a Replit deployment that stays on
+(Reserved VM), or press **Check mailbox now** on the Approvals page.
+
 ## Setup
 
 ```powershell

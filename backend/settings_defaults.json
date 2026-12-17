@@ -25,5 +25,7 @@
   "ocr.confidence_threshold": "0.85",
   "invoice.company_gstins": "",
   "invoice.company_names": "NxtWave, NIAT",
+  "approval.budget_team_email": "harini.v@nxtwave.co.in",
+  "approval.manager_email": "dharavath.jayanth@nxtwave.co.in",
   "aadhaar.require_masked": "false"
 }
