@@ -1,5 +1,5 @@
 {
-  "_comment": "Default values for the fixed fields (from 'PR Automation - Field Specification', 9 Dec 2026). The Supabase 'settings' table overrides these; this file is used when the database is not connected or a key is missing there. Users can still edit every fixed field on the form.",
+  "_comment": "Default values for the fixed fields (from 'PR Automation - Field Specification', 9 Dec 2026). The database 'settings' table overrides these; this file is used when the database is not connected or a key is missing there. Users can still edit every fixed field on the form.",
   "vendor.responsible_department": "NIAT_tutors",
   "vendor.country_region_code": "IN",
   "vendor.gen_bus_posting_group": "Creditor",

@@ -6,23 +6,29 @@ machine, no external API). Sideways/upside-down photos and scanned PDFs are hand
 
 - **Frontend:** HTML + Tailwind CSS (+ a small vanilla JS file for upload/autofill) — `frontend/`
 - **Backend:** Python + FastAPI — `backend/`
-- **Database / file storage:** Supabase — `supabase/schema.sql`
+- **Database:** PostgreSQL — Replit's built-in database (`DATABASE_URL`) — `database/schema.sql`
+- **File storage:** Replit App Storage on Replit; the folder `data/uploads/` when run on a PC
 
 ## Setup
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-copy .env.example .env        # then fill in SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY
+copy .env.example .env        # then fill in DATABASE_URL
 .venv\Scripts\python tools\download_models.py   # one-time download of the accurate OCR models (~140 MB)
 ```
 
 After that one download everything runs offline. On a machine without internet the app falls back
 to the smaller bundled models (set `OCR_QUALITY=fast` in `.env` to force that).
 
-In Supabase → **SQL Editor**, run all of `supabase/schema.sql` once. It creates the tables, the
-`settings` table with every preset value, a private `pr-documents` storage bucket and the
-`submit_pr` function (saves vendor + bank + PR in one transaction).
+**Database.** On Replit, add a PostgreSQL database (Tools → **Database**); Replit sets `DATABASE_URL`
+for you. On a PC, put a `DATABASE_URL` in `.env` (you can use the one from Replit's Secrets). The app
+creates the tables by itself on first start from `database/schema.sql` (the `settings` table with every
+preset value, and the `submit_pr` function that saves vendor + bank + PR in one transaction). Without a
+database the form and OCR still work; only Submit is unavailable.
+
+**Uploaded files.** On Replit, create a bucket once in Tools → **App Storage**. On a PC the files go to
+`data/uploads/` (not committed to git).
 
 ## Run
 
@@ -43,7 +49,7 @@ ones to `samples/`.
 
 | Rule | Where |
 |---|---|
-| Presets come from the `settings` table (edit rows there, no code change) | `supabase/schema.sql`, `backend/service.py` |
+| Presets come from the `settings` table (edit rows there, no code change) | `database/schema.sql`, `backend/service.py` |
 | Red box on missing/invalid required fields; Submit blocked | `frontend/js/app.js`, re-checked in `backend/service.py` |
 | Amber box on OCR values below `ocr.confidence_threshold` until confirmed or edited | same |
 | PAN, IFSC, PIN, email, phone, GSTIN (with check digit) validation | `backend/validators.py`, `frontend/js/validators.js` |

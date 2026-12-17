@@ -1,7 +1,5 @@
--- Vendor Purchase Requisition (PR) app — Supabase schema
--- Run this whole file once in Supabase → SQL Editor. It is safe to re-run.
-
-create extension if not exists pgcrypto;
+-- Vendor Purchase Requisition (PR) app — PostgreSQL schema (Replit's built-in database)
+-- The app runs this file by itself on startup (backend/repo.py). It is safe to re-run.
 
 -- ---------------------------------------------------------------------------
 -- SETTINGS: every preset value lives here, never in code.
@@ -180,17 +178,8 @@ create table if not exists documents (
   created_at    timestamptz not null default now()
 );
 
--- Private storage bucket for the uploaded files.
-insert into storage.buckets (id, name, public)
-values ('pr-documents', 'pr-documents', false)
-on conflict (id) do nothing;
-
--- Lock tables down: only the backend (service-role key) can read/write.
-alter table settings              enable row level security;
-alter table vendors               enable row level security;
-alter table vendor_bank_accounts  enable row level security;
-alter table purchase_requisitions enable row level security;
-alter table documents             enable row level security;
+-- The uploaded files themselves are kept in Replit App Storage (or data/uploads/ on a PC);
+-- storage_path above is their name there.
 
 -- ---------------------------------------------------------------------------
 -- submit_pr: writes vendor + bank account + PR + documents in ONE transaction.
@@ -296,4 +285,4 @@ begin
 end;
 $$;
 
-revoke all on function submit_pr(jsonb) from public, anon, authenticated;
+revoke all on function submit_pr(jsonb) from public;
